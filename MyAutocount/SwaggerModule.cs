@@ -843,6 +843,21 @@ namespace GCR_autocount_api
                 ["/CashBook/delete/{docNo}"] = GetPathItem("DELETE", "Delete Cash Book Voucher", "Cash Book", "Delete a cash book voucher. Returns JSON."),
                 #endregion
 
+                #region Journal Entry
+                ["/JournalEntry/getAll"] = GetPathItem("GET", "Get all Journal Entries", "Journal Entry", "Retrieve journal entries. Supports $select, $filter (e.g. Description, DocNo), $orderby, $top, $skip."),
+                ["/JournalEntry/count"] = GetPathItem("GET", "Count Journal Entries", "Journal Entry", "Get total number of journal entries. Supports optional $filter for filtered counts"),
+                ["/JournalEntry/getSingle/{docNo}"] = GetPathItem("GET", "Get Single Journal Entry", "Journal Entry", "Retrieve a single journal entry"),
+                ["/JournalEntry/getDetail/{docNo}"] = GetPathItem("GET", "Get Journal Entry Details", "Journal Entry", "Retrieve a journal entry with its lines"),
+                ["/JournalEntry/add"] = GetPathItem("POST", "Add Journal Entry", "Journal Entry", "Create a journal entry. Returns JSON {success, docNo, message}.\n\n**docNo is optional**: omit to auto-generate, or pass `docNoFormatName`. **docDate** dd-MM-yyyy (required).\n\n**detailList**: at least two lines; each line a `debit` OR a `credit` (one above zero); debits must equal credits, otherwise HTTP 400 `{success:false, message}` and nothing is saved.\n\n**Project/department** per line via `projNo` (or `project`) + `deptNo` (or `department`).\n\n**Tax**: a line has no tax code unless `taxCode` is sent (the account's default tax code is cleared, as on Cash Book).", true, new {
+                    docDate = "31-12-2026",
+                    description = "Payroll Dec 2026",
+                    detailList = new object[] {
+                        new { accNo = "9100-0000", description = "Salaries", debit = 1000.00, credit = 0, projNo = "HQ" },
+                        new { accNo = "4100-0000", description = "Salaries payable", debit = 0, credit = 1000.00 }
+                    }
+                }),
+                #endregion
+
                 #region General Ledger
                 ["/GL/getMovement"] = GetPathItemWithQueryParams("GET", "Get GL Movement", "General Ledger", "READ-ONLY ledger movement aggregated straight from GL postings (GLDTL), covering every source: sales/purchase invoices, debit/credit notes, Cash Book, journals, opening balances. Amounts are home-currency (Debit = HomeDR, Credit = HomeCR).\n\nReturns rows like {accNo, accDesc, accType, month, projNo, deptNo, debit, credit}.\n\n**Query Parameters:**\n- fromDate/toDate: dd-MM-yyyy range (optional; default all history to today)\n- groupBy: comma list of month,project,dept (optional; default month). Non-grouped dimensions return 'ALL'.", "fromDate,toDate,groupBy"),
                 ["/GL/getEntries"] = GetPathItemWithQueryParams("GET", "Get GL Entries", "General Ledger", "READ-ONLY individual ledger entries behind the getMovement totals — same GLDTL table, so HomeDR/HomeCR sums agree to the sen. Covers every source: sales/purchase invoices, credit/debit notes, receipts, payments, Cash Book, journals, opening balances.\n\n**Query Parameters:**\n- accNo (REQUIRED): one account, or several comma-separated (e.g. `310-1000` or `310-1000,320-0000`)\n- fromDate/toDate: dd-MM-yyyy range (optional; default all history to today, same as getMovement)\n- projNo: one project only (optional)\n- $top (default 500, max 1000) / $skip: paging, oldest entries first\n\nReturns rows like {TransDate (dd-MM-yyyy), AccNo, AccDesc, SourceType (RI/OR/PV/JE/OB...), DocNo (from RefNo1, e.g. IV-0012), Description, RefNo (cheque no. from RefNo2), ProjNo, DeptNo, HomeDR, HomeCR}.", "accNo,fromDate,toDate,projNo"),
