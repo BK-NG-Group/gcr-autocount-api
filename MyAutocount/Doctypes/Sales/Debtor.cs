@@ -173,7 +173,7 @@ namespace GCR_autocount_api.Doctypes.Sales
         }
 
         /// <summary>
-        /// Debtor ageing by outstanding sales invoices.
+        /// Debtor ageing by outstanding sales invoices: NetOutstanding (after knock-offs), cancelled invoices left out.
         /// Query params: debtorCode (optional), asOfDate dd-MM-yyyy (optional, default today).
         /// Buckets are aged by invoice date: Current (0-30 days), 31-60, 61-90, 91-120, over 120.
         /// </summary>
@@ -188,7 +188,9 @@ namespace GCR_autocount_api.Doctypes.Sales
             }
             string debtorCode = request.Query.debtorCode;
 
-            string where = "Outstanding > 0 AND DocDate IS NOT NULL";
+            // NetOutstanding = what is still unpaid after receipts and credit notes were knocked off.
+            // (Outstanding is the invoice total and never goes down, so every invoice ever issued was counted.)
+            string where = "NetOutstanding > 0 AND DocDate IS NOT NULL AND (Cancelled IS NULL OR Cancelled <> 'T')";
             var sqlParams = new List<object> { new SqlParameter("asOf", asOf) };
             if (!string.IsNullOrEmpty(debtorCode))
             {
@@ -203,7 +205,7 @@ namespace GCR_autocount_api.Doctypes.Sales
                 "SUM(CASE WHEN AgeDays BETWEEN 91 AND 120 THEN Outstanding ELSE 0 END) AS [Days91_120], " +
                 "SUM(CASE WHEN AgeDays > 120 THEN Outstanding ELSE 0 END) AS [Over120Days], " +
                 "SUM(Outstanding) AS [TotalOutstanding], COUNT(*) AS [OpenDocCount] " +
-                "FROM (SELECT DebtorCode, DebtorCompanyName, Outstanding, " +
+                "FROM (SELECT DebtorCode, DebtorCompanyName, NetOutstanding AS Outstanding, " +
                 "DATEDIFF(day, DocDate, @asOf) AS AgeDays " +
                 "FROM [" + dbName + "].[dbo].[vInvoice] WHERE " + where + ") t " +
                 "GROUP BY DebtorCode, DebtorCompanyName ORDER BY TotalOutstanding DESC";
