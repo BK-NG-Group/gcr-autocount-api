@@ -763,7 +763,7 @@ namespace GCR_autocount_api
                 ["/CashBook/count"] = GetPathItem("GET", "Count Cash Book Vouchers", "Cash Book", "Get total number of cash book vouchers. Supports optional $filter for filtered counts"),
                 ["/CashBook/getSingle/{docNo}"] = GetPathItem("GET", "Get Single Cash Book Voucher", "Cash Book", "Retrieve a single cash book voucher"),
                 ["/CashBook/getDetail/{docNo}"] = GetPathItem("GET", "Get Cash Book Details", "Cash Book", "Retrieve voucher with GL detail lines"),
-                ["/CashBook/add"] = GetPathItem("POST", "Add Cash Book Voucher", "Cash Book", "Create a cash payment or cash receipt voucher (direct GL posting, no knock-off). Returns JSON {success, docNo, message}.\n\n**type**: `payment` (default) or `receipt`.\n\n**docNo is optional**: omit to auto-generate, or pass `docNoFormatName` to pick a numbering format (e.g. petty-cash vs bank formats). NOTE: auto-generated receipt numbers contain `/` (e.g. `P/OR-26-11-001`) which breaks URL routes — for receipts, supply your own `docNo` without slashes.\n\n**Project/department**: per detail line via `projNo` (or `project`) + `deptNo` (or `department`); GL postings inherit the line project, so branch P&L works. Header has no project of its own.\n\n**note**: plain-text voucher note (stored by AutoCount, may round-trip as RTF).", true, new {
+                ["/CashBook/add"] = GetPathItem("POST", "Add Cash Book Voucher", "Cash Book", "Create a cash payment or cash receipt voucher (direct GL posting, no knock-off). Returns JSON {success, docNo, message}.\n\n**type**: `payment` (default) or `receipt`.\n\n**docNo is optional**: omit to auto-generate, or pass `docNoFormatName` to pick a numbering format (e.g. petty-cash vs bank formats). NOTE: auto-generated receipt numbers contain `/` (e.g. `P/OR-26-11-001`) which breaks URL routes — for receipts, supply your own `docNo` without slashes.\n\n**Project/department**: per detail line via `projNo` (or `project`) + `deptNo` (or `department`); GL postings inherit the line project, so branch P&L works. Header has no project of its own.\n\n**note**: plain-text voucher note (stored by AutoCount, may round-trip as RTF).\n\n**Tax — no-tax lines**: omit `taxCode` or send `null` for no tax (stored as NULL). Do NOT send `\"\"` — empty string fails with FK_CBDTL_TaxCode. If you send a code it must exist in `TaxCode` (see GET /TaxCode/getAll). WARNING: setting `accNo` auto-fills TaxCode from the account's Input/OutputTaxCode (e.g. SV-8), so the API now explicitly clears it when `taxCode` is omitted/null. To charge tax, send e.g. `taxCode: \"SV-8\"` with `inclusiveTax: false`.", true, new {
                     type = "payment",
                     docNo = "PV-00001",
                     docNoFormatName = "",
@@ -775,7 +775,7 @@ namespace GCR_autocount_api
                         new { paymentMethod = "CASH", paymentAmount = 100.00, chequeNo = "", bankCharge = 0.00 }
                     },
                     details = new[] {
-                        new { accNo = "9100-0000", description = "Electricity bill", amount = 100.00, taxCode = "", inclusiveTax = false, projNo = "HQ", deptNo = "" }
+                        new { accNo = "9100-0000", description = "Electricity bill", amount = 100.00, inclusiveTax = false, projNo = "HQ" }
                     }
                 }),
                 ["/CashBook/edit"] = GetPathItem("PUT", "Edit Cash Book Voucher", "Cash Book", "Update an existing cash book voucher (header + lines replaced). Returns JSON.", true, new {
@@ -795,6 +795,12 @@ namespace GCR_autocount_api
 
                 #region General Ledger
                 ["/GL/getMovement"] = GetPathItemWithQueryParams("GET", "Get GL Movement", "General Ledger", "READ-ONLY ledger movement aggregated straight from GL postings (GLDTL), covering every source: sales/purchase invoices, debit/credit notes, Cash Book, journals, opening balances. Amounts are home-currency (Debit = HomeDR, Credit = HomeCR).\n\nReturns rows like {accNo, accDesc, accType, month, projNo, deptNo, debit, credit}.\n\n**Query Parameters:**\n- fromDate/toDate: dd-MM-yyyy range (optional; default all history to today)\n- groupBy: comma list of month,project,dept (optional; default month). Non-grouped dimensions return 'ALL'.", "fromDate,toDate,groupBy"),
+                #endregion
+
+                #region Tax Code
+                ["/TaxCode/getAll"] = GetPathItem("GET", "Get all Tax Codes", "Tax Code", "List sales/purchase tax codes in THIS book (SST/GST). Key fields: `TaxCode` (e.g. SV-8, 0% codes like NS/OS/ES where present), `TaxCodeDescription`, `TaxRate`. Books differ — if no 0% code exists, use omitted/null `taxCode` (NULL) for no-tax Cash Book lines."),
+                ["/TaxCode/getSingle/{code}"] = GetPathItem("GET", "Get Single Tax Code", "Tax Code", "Retrieve a single tax code by code (e.g. SV-8)"),
+                ["/TaxCode/count"] = GetPathItem("GET", "Count Tax Codes", "Tax Code", "Get total number of tax codes. Supports optional $filter for filtered counts"),
                 #endregion
 
                 #region Database
@@ -936,7 +942,9 @@ namespace GCR_autocount_api
                 ["SalesAgent"] = new[] { "AgentCode", "AgentName", "Phone", "Email" },
                 ["StockLocation"] = new[] { "Location", "Description", "Address1", "Phone1", "Contact" },
                 ["JournalEntry"] = new[] { "DocNo", "DocDate", "Description", "TotalDebit", "TotalCredit" },
-                ["DocNoFormat"] = new[] { "Name", "DocType", "IsDefault", "Format", "Sample", "NextNumber" }
+                ["DocNoFormat"] = new[] { "Name", "DocType", "IsDefault", "Format", "Sample", "NextNumber" },
+                ["Cash Book"] = new[] { "DocNo", "DocDate", "PayTo", "Description", "Total" },
+                ["Tax Code"] = new[] { "TaxCode", "TaxCodeDescription", "TaxRate", "TaxAccNo", "GovtTaxCode" }
             };
 
             if (fields.ContainsKey(tag))

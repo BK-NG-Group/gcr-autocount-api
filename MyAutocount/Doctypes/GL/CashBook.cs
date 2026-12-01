@@ -224,6 +224,35 @@ namespace GCR_autocount_api.Doctypes.GL
                 doc.CurrencyRate = decimal.Parse(data.currencyRate.ToString());
         }
 
+        /// <summary>
+        /// NULL / missing / "" / whitespace taxCode all mean "no tax" (NULL in
+        /// CBDTL, which is nullable). Never pass "" to the SDK: FK_CBDTL_TaxCode
+        /// rejects it because no TaxCode "" exists. Never skip the assignment:
+        /// setting AccNo auto-fills TaxCode from GLMast Input/OutputTaxCode
+        /// (e.g. SV-8), so omitting it keeps the wrong default.
+        /// </summary>
+        private static string ResolveTaxCode(dynamic d)
+        {
+            try
+            {
+                object tok = null;
+                try { tok = d.taxCode; } catch { return null; }
+                if (tok == null) return null;
+                var jt = tok as JToken;
+                if (jt != null)
+                {
+                    if (jt.Type == JTokenType.Null) return null;
+                    var s = jt.ToString();
+                    if (string.IsNullOrWhiteSpace(s)) return null;
+                    return s.Trim();
+                }
+                var s2 = tok.ToString();
+                if (string.IsNullOrWhiteSpace(s2)) return null;
+                return s2.Trim();
+            }
+            catch { return null; }
+        }
+
         private static void AddDetails(AutoCount.GL.CashBook.CashBook doc, dynamic data)
         {
             if (data.payments != null)
@@ -253,8 +282,7 @@ namespace GCR_autocount_api.Doctypes.GL
                         detail.Description = d.description.ToString();
                     if (d.amount != null)
                         detail.Amount = decimal.Parse(d.amount.ToString());
-                    if (d.taxCode != null)
-                        detail.TaxCode = d.taxCode.ToString();
+                    detail.TaxCode = ResolveTaxCode(d);
                     if (d.inclusiveTax != null)
                         detail.InclusiveTax = bool.Parse(d.inclusiveTax.ToString());
                     string dProj = Pick(d, "projNo", "project");
