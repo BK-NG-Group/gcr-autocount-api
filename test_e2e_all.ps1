@@ -544,9 +544,60 @@ foreach ($ep in @("/CashBook/getAll", "/CashBook/count")) {
 
 Write-Host "`n13. Testing PaymentMethod / Project / Department / Account / GL..." -ForegroundColor Yellow
 
-foreach ($ep in @("/PaymentMethod/getAll", "/PaymentMethod/count", "/Project/getAll", "/Project/count", "/Department/getAll", "/Department/count", "/Account/getAll", "/Account/count", "/GL/getMovement", "/GL/getMovement?groupBy=month,project")) {
+foreach ($ep in @("/PaymentMethod/getAll", "/PaymentMethod/count", "/Project/getAll", "/Project/count", "/Department/getAll", "/Department/count", "/Account/getAll", "/Account/count", "/GL/getMovement", "/GL/getMovement?groupBy=month,project", "/TaxCode/getAll", "/TaxCode/count")) {
     $result = Test-ApiEndpoint -Name "GET $ep" -Method Get -Endpoint $ep -Headers $headers
     Write-Host "   $($result.Status): GET $ep" -ForegroundColor $(if($result.Status -eq "PASS"){"Green"}else{"Red"})
+}
+
+Write-Host "`n14. Testing GL/getEntries (ledger detail lines)..." -ForegroundColor Yellow
+
+$result = Test-ApiEndpoint -Name "GET GL/getEntries" -Method Get -Endpoint "/GL/getEntries?accNo=5100-0001&fromDate=01-01-2026&toDate=31-12-2026&`$top=500" -Headers $headers
+Write-Host "   $($result.Status): GET /GL/getEntries?accNo=5100-0001" -ForegroundColor $(if($result.Status -eq "PASS"){"Green"}else{"Red"})
+
+if ($result.Status -eq "PASS") {
+    Test-ResponseHasField -Name "GL getEntries has DocNo" -Response $result.Response -FieldName "DocNo"
+    Test-ResponseHasField -Name "GL getEntries has HomeDR" -Response $result.Response -FieldName "HomeDR"
+
+    # Totals from detail lines must equal getMovement for the same account + range, to the sen
+    $entriesRows = @($result.Response)
+    $entriesDR = ($entriesRows | Measure-Object -Property HomeDR -Sum).Sum
+    $entriesCR = ($entriesRows | Measure-Object -Property HomeCR -Sum).Sum
+    if ($null -eq $entriesDR) { $entriesDR = 0 }
+    if ($null -eq $entriesCR) { $entriesCR = 0 }
+
+    $moveResult = Test-ApiEndpoint -Name "GET GL/getMovement for compare" -Method Get -Endpoint "/GL/getMovement?fromDate=01-01-2026&toDate=31-12-2026&groupBy=month" -Headers $headers
+    $moveRows = @($moveResult.Response | Where-Object { $_.AccNo -eq "5100-0001" })
+    $moveDR = ($moveRows | Measure-Object -Property Debit -Sum).Sum
+    $moveCR = ($moveRows | Measure-Object -Property Credit -Sum).Sum
+    if ($null -eq $moveDR) { $moveDR = 0 }
+    if ($null -eq $moveCR) { $moveCR = 0 }
+
+    $matchOk = ([Math]::Round($entriesDR, 2) -eq [Math]::Round($moveDR, 2)) -and ([Math]::Round($entriesCR, 2) -eq [Math]::Round($moveCR, 2))
+    $status = if ($matchOk) { "PASS" } else { "FAIL" }
+    if ($matchOk) { $passCount++ } else { $failCount++ }
+    $testResults += @{ Name = "GL getEntries totals match getMovement"; Method = "CHECK"; Endpoint = "/GL/getEntries"; Status = $status; Error = $(if (-not $matchOk) { "entries DR=$entriesDR CR=$entriesCR vs movement DR=$moveDR CR=$moveCR" } else { $null }) }
+    Write-Host "   ${status}: entries DR=$entriesDR CR=$entriesCR vs movement DR=$moveDR CR=$moveCR" -ForegroundColor $(if($matchOk){"Green"}else{"Red"})
+
+    # Paging: $top=1 returns exactly one row
+    $pageResult = Test-ApiEndpoint -Name "GET GL/getEntries paged" -Method Get -Endpoint "/GL/getEntries?accNo=5100-0001&fromDate=01-01-2026&toDate=31-12-2026&`$top=1&`$skip=0" -Headers $headers
+    $pageCount = @($pageResult.Response).Count
+    $pageOk = ($pageResult.Status -eq "PASS") -and ($pageCount -eq 1)
+    $status = if ($pageOk) { "PASS" } else { "FAIL" }
+    if ($pageOk) { $passCount++ } else { $failCount++ }
+    $testResults += @{ Name = "GL getEntries paging returns 1 row"; Method = "CHECK"; Endpoint = "/GL/getEntries"; Status = $status; Error = $(if (-not $pageOk) { "Expected 1 row, got $pageCount" } else { $null }) }
+    Write-Host "   ${status}: paging returns $pageCount row(s)" -ForegroundColor $(if($pageOk){"Green"}else{"Red"})
+}
+
+# accNo is required: expect HTTP 500 with a clear message
+try {
+    Invoke-RestMethod -Uri "$ServerUrl/GL/getEntries?fromDate=01-01-2026" -Method Get -Headers $headers -ContentType $jsonContentType | Out-Null
+    $testResults += @{ Name = "GL getEntries without accNo rejected"; Method = "CHECK"; Endpoint = "/GL/getEntries"; Status = "FAIL"; Error = "Expected an error, but the call succeeded" }
+    $failCount++
+    Write-Host "   FAIL: getEntries without accNo should have been rejected" -ForegroundColor Red
+} catch {
+    $testResults += @{ Name = "GL getEntries without accNo rejected"; Method = "CHECK"; Endpoint = "/GL/getEntries"; Status = "PASS"; Error = $null }
+    $passCount++
+    Write-Host "   PASS: getEntries without accNo rejected" -ForegroundColor Green
 }
 
 Write-Host "`n========================================" -ForegroundColor Cyan

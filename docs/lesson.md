@@ -1,5 +1,12 @@
 # Lessons Learned
 
+## 2026-12-01 (GET /GL/getEntries — ledger detail lines behind getMovement)
+- **No DocNo join needed**: `GLDTL.RefNo1` already stores the source document number (verified: `IV-26-06-00001`, `P/OR-26-11-001`); cheque numbers live in `RefNo2`. So the endpoint is one table (`GLDTL` + `GLMast` for `AccDesc`) — no per-SourceType joins to CB/ARInvoice/etc. via SourceKey.
+- **Totals-match guarantee by construction**: same table + same date predicate as getMovement (`TransDate >= @from AND TransDate < DATEADD(day,1,@to)`), so sums agree to the sen. Verified live: 5100-0001 full-2026 entries DR=0 CR=29331.2 vs movement DR=0 CR=29331.2. TransDate returned as `dd-MM-yyyy` string (CONVERT 105) to match API date convention.
+- **Params**: `accNo` REQUIRED (single or comma CSV, parameterized `@acc0..n`) to keep answers small; `fromDate/toDate` same defaults as getMovement; `projNo` single-project filter; `$top` default 500 / max 1000, `$skip` default 0, always `ORDER BY TransDate, GLDtlKey` + `OFFSET/FETCH` (server supports it — ODataHelper already uses it). Missing accNo → 500 JSON with clear message (same style as CashBook's missing-docNo guard).
+- **Test artifact note**: my first paging check "failed" only because PowerShell `` `\$top `` escaping mangled the URL — single-quoted URLs work. Not a server bug.
+- **e2e**: section 14 added (fields DocNo/HomeDR, totals-vs-movement to 2dp, `$top=1` paging, missing-accNo rejection) + TaxCode reads folded into section 13. Suite now 84/84.
+
 ## 2026-12-01 (CashBook SV-8 default tax — omit/null now means no tax + new TaxCode reads)
 - **Root cause**: NOT the payload — old `AddDetails` SKIPPED `detail.TaxCode` when `taxCode` was missing/null, leaving the SDK default. Setting `AccNo` auto-fills TaxCode from `GLMast.InputTaxCode/OutputTaxCode` (firm's income account carries `SV-8`; test DB accounts all have NULL defaults, so the bug never reproduced there). Manual keying shows no tax because the UI clears it; the API never did.
 - **Why "" fails**: `CBDTL.TaxCode` is nullable (NULL = no tax, FK ignores NULL) but `""` violates `FK_CBDTL_TaxCode` since no TaxCode `""` exists. Fix maps missing/null/""/whitespace → `null` via `ResolveTaxCode(d)` and ALWAYS assigns (`detail.TaxCode = Resolve(...)` after `AccNo`), so the account default is explicitly cleared. Explicit codes pass through trimmed.
