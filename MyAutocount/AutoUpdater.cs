@@ -131,6 +131,8 @@ namespace GCR_autocount_api
                     return Result(true, "Update available: " + tag + " (current v" + current + ")." +
                         (enabled ? " Re-run with apply=true to install." : " Enable with \"autoUpdate\": true in settings.json, then re-run with apply=true."));
 
+                if (tag == LastAppliedTag)
+                    return Fail("Update " + tag + " was already installed in this session but the running build is still v" + current + "; the file copy may have failed - see update\\apply.log.");
                 _applyInProgress = true;
                 try
                 {
@@ -310,6 +312,17 @@ namespace GCR_autocount_api
             string zipPath = Path.Combine(updateDir, "GCR-autocount-api-" + tag + ".zip");
             Directory.CreateDirectory(updateDir);
 
+            // Drop superseded zips so repeated updates don't pile up 170MB files.
+            try
+            {
+                foreach (string old in Directory.GetFiles(updateDir, "GCR-autocount-api-*.zip"))
+                {
+                    if (!old.EndsWith(tag + ".zip", StringComparison.OrdinalIgnoreCase))
+                        File.Delete(old);
+                }
+            }
+            catch { }
+
             Utils.Log("Auto-update: downloading " + tag + " from github.com/" + repo + " ...");
             using (var wc = new WebClient())
             {
@@ -331,10 +344,6 @@ namespace GCR_autocount_api
             Directory.CreateDirectory(stageDir);
             ZipFile.ExtractToDirectory(zipPath, stageDir);
 
-            File.WriteAllText(Path.Combine(updateDir, "exclude.txt"),
-                "settings.json" + Environment.NewLine +
-                "\\logs\\" + Environment.NewLine +
-                "\\update\\" + Environment.NewLine);
             File.WriteAllText(Path.Combine(updateDir, "apply-update.bat"), BuildBatch());
 
             var psi = new ProcessStartInfo
@@ -354,8 +363,11 @@ namespace GCR_autocount_api
         {
             // %1 = PID of the server process that spawned us, %2 = install dir.
             // Wait for the server to exit (its files are locked until then),
-            // copy the staged build over (settings.json/logs/update excluded),
-            // then relaunch with defaults and exit.
+            // copy the staged build over, then relaunch with defaults and exit.
+            // NOTE: xcopy /EXCLUDE matches against the FULL source path, so a
+            // pattern like \update\ excludes everything staged under update\new\
+            // (that bug shipped once: "0 File(s) copied", endless update loop).
+            // robocopy /XD matches directory names instead, which is what we want.
             return "@echo off\r\n" +
                 "setlocal\r\n" +
                 "set \"LOG=%~dp0apply.log\"\r\n" +
@@ -367,8 +379,17 @@ namespace GCR_autocount_api
                 "  goto waitpid\r\n" +
                 ")\r\n" +
                 "echo [%DATE% %TIME%] server stopped, copying staged files >> \"%LOG%\"\r\n" +
-                "xcopy \"%~dp0new\\*\" \"%2\\\" /E /C /I /Y /EXCLUDE:%~dp0exclude.txt >> \"%LOG%\" 2>&1\r\n" +
-                "echo [%DATE% %TIME%] copy exit %ERRORLEVEL% >> \"%LOG%\"\r\n" +
+                "robocopy \"%~dp0new\" \"%2\" /E /IS /IT /XF settings.json /XD logs update /NFL /NDL /NJH /NJS >> \"%LOG%\" 2>&1\r\n" +
+                "set RC=%ERRORLEVEL%\r\n" +
+                "echo [%DATE% %TIME%] robocopy exit %RC% >> \"%LOG%\"\r\n" +
+                "if %RC% GEQ 8 (\r\n" +
+                "  echo [%DATE% %TIME%] COPY FAILED, not restarting >> \"%LOG%\"\r\n" +
+                "  endlocal\r\n" +
+                "  exit /b 1\r\n" +
+                ")\r\n" +
+                "rmdir /S /Q \"%~dp0new\" >> \"%LOG%\" 2>&1\r\n" +
+                "if exist \"%2\\publish\" rmdir /S /Q \"%2\\publish\" >> \"%LOG%\" 2>&1\r\n" +
+                "if exist \"%2\\fr.zip\" del \"%2\\fr.zip\" >> \"%LOG%\" 2>&1\r\n" +
                 "start \"\" \"%2\\GCR-autocount-api.exe\" >> \"%LOG%\" 2>&1\r\n" +
                 "echo [%DATE% %TIME%] relaunched, apply-update done >> \"%LOG%\"\r\n" +
                 "endlocal\r\n";
