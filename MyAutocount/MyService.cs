@@ -9,11 +9,13 @@ using System.Net;
  
 namespace GCR_autocount_api
 {
-    class MyService
+    public class MyService
     {
+        public const string WindowsServiceName = "GCR-AutoCount-API";
+
         NancyHost nancyHost;
 
-        public bool Start(string username = "KENNY", string password = "1111")
+        public bool Start(string username = null, string password = null)
         {
             try
             {
@@ -24,6 +26,16 @@ namespace GCR_autocount_api
                 {
                     UrlReservations = new UrlReservations() { CreateAutomatically = true }
                 };
+
+                // Credentials: explicit args win, then settings.json
+                // (apiUsername/apiPassword — the only option in service mode,
+                // which always starts argument-less), then built-in defaults.
+                MySettings cfg = null;
+                try { cfg = MySettings.GetMySettings(); } catch { }
+                if (string.IsNullOrEmpty(username))
+                    username = !string.IsNullOrEmpty(cfg?.apiUsername) ? cfg.apiUsername : "KENNY";
+                if (string.IsNullOrEmpty(password))
+                    password = !string.IsNullOrEmpty(cfg?.apiPassword) ? cfg.apiPassword : "1111";
 
                 Auth.Init(username, password);
 

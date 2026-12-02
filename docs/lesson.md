@@ -1,5 +1,13 @@
 # Lessons Learned
 
+## 2026-12-01 (real Windows service via Topshelf)
+- **The `install` switch never worked**: the package was referenced but Program.cs treated `install` as a login username and had no host code. Wired `HostFactory.Run` (service name `GCR-AutoCount-API`, display name matches README's services.msc expectation, `StartAutomaticallyDelayed`, `RunAsLocalSystem`, `RestartService(1)` x3 crash recovery).
+- **Routing rule**: first arg is a Topshelf verb (`install/uninstall/start/stop/help`, or `-`/`/` prefixed) OR the process is non-interactive (SCM launch) → Topshelf; otherwise legacy console with positional `[username] [password]`. Both console `exe` and the service end up on the same code path with the same defaults.
+- **Credentials**: new `apiUsername`/`apiPassword` settings keys (args > settings > KENNY/1111) — required because SCM always launches argument-less. Missing keys deserialize null, so existing settings.json files keep working.
+- **Updater interplay**: service mode detected via `!Environment.UserInteractive`; the apply batch runs `net start <svc>` instead of launching the exe (a second instance would fight the service over port 8888). Clean-stop exit code is 0 so SCM won't also fire recovery — single restart path, logged.
+- **Missing using**: `HostConfigurator` lives in `Topshelf.HostConfigurators`, not `Topshelf` (CS0246). Only that one needed qualifying; the WhenStarted/WhenStopped lambdas infer the rest.
+- **Verified live**: install → service present (Automatic) → start → Running → login + GL movement + Update/status all correct through the service → stop → uninstall → gone, console server restarted. README service section rewritten to match (verified `exe help` first: `install --delayed start` is valid Topshelf syntax).
+
 ## 2026-12-01 (auto-update from GitHub releases)
 - **Design**: `AutoUpdater` polls `releases/latest` (tag + zip asset) on a timer (first check 5 min after start, then every `updateCheckHours`, default 6). Missing `autoUpdate` flag = enabled (opt-out via `"autoUpdate": false`); missing keys must not silently disable the feature on existing settings.json files, hence `bool?`/`int?`.
 - **Locked-exe problem**: the running exe cannot overwrite itself, so the app stages the zip under `update\new\`, then spawns `apply-update.bat` (PID + install dir as args) and exits. The batch waits on the PID via tasklist, xcopies with an `/EXCLUDE` file (`settings.json`, `\logs\`, `\update\`), relaunches the bare exe (defaults KENNY/1111 — same as a manual start; avoids writing credentials into a .bat), and logs to `update\apply.log`. Rollback = previous GitHub release.

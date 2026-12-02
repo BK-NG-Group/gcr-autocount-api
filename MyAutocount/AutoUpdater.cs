@@ -346,10 +346,14 @@ namespace GCR_autocount_api
 
             File.WriteAllText(Path.Combine(updateDir, "apply-update.bat"), BuildBatch());
 
+            // In service mode the SCM owns the process lifetime, so the batch
+            // restarts the service (net start) instead of launching a second
+            // exe that would fight the service over the HTTP port.
+            string mode = Environment.UserInteractive ? "console" : "service";
             var psi = new ProcessStartInfo
             {
                 FileName = Path.Combine(updateDir, "apply-update.bat"),
-                Arguments = Process.GetCurrentProcess().Id + " \"" + baseDir.TrimEnd('\\') + "\"",
+                Arguments = Process.GetCurrentProcess().Id + " \"" + baseDir.TrimEnd('\\') + "\" " + mode,
                 UseShellExecute = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = updateDir
@@ -390,7 +394,11 @@ namespace GCR_autocount_api
                 "rmdir /S /Q \"%~dp0new\" >> \"%LOG%\" 2>&1\r\n" +
                 "if exist \"%2\\publish\" rmdir /S /Q \"%2\\publish\" >> \"%LOG%\" 2>&1\r\n" +
                 "if exist \"%2\\fr.zip\" del \"%2\\fr.zip\" >> \"%LOG%\" 2>&1\r\n" +
-                "start \"\" \"%2\\GCR-autocount-api.exe\" >> \"%LOG%\" 2>&1\r\n" +
+                "if /I \"%3\"==\"service\" (\r\n" +
+                "  net start \"" + MyService.WindowsServiceName + "\" >> \"%LOG%\" 2>&1\r\n" +
+                ") else (\r\n" +
+                "  start \"\" \"%2\\GCR-autocount-api.exe\" >> \"%LOG%\" 2>&1\r\n" +
+                ")\r\n" +
                 "echo [%DATE% %TIME%] relaunched, apply-update done >> \"%LOG%\"\r\n" +
                 "endlocal\r\n";
         }

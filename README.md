@@ -94,22 +94,44 @@ GCR-autocount-api.exe
 
 ### 5. Install as Windows Service (Production)
 
+The exe is a real Windows service (Topshelf). A service always starts
+without arguments, so put the AutoCount login in `settings.json`:
+
+```json
+"apiUsername": "KENNY",
+"apiPassword": "1111"
+```
+
+(Explicit `GCR-autocount-api.exe <username> <password>` args still win in
+console mode; without either, it falls back to `KENNY` / `1111`.)
+
 Run PowerShell as Administrator:
 
 ```powershell
 # Navigate to the release folder
 cd MyAutocount\bin\Release
 
-# Install the service with delayed start
+# Install with delayed auto-start, then start it
 .\GCR-autocount-api.exe install --delayed start
+
+# Later: stop / start / remove
+.\GCR-autocount-api.exe stop
+.\GCR-autocount-api.exe start
+.\GCR-autocount-api.exe uninstall
 ```
+
+The service runs as LocalSystem, restarts itself after a crash, and the
+built-in auto-updater restarts it via `net start` after installing a new
+release (no second instance: service mode never launches the exe directly).
 
 ### 6. Verify the Service
 
 - Press `Win + R`, type `services.msc`
-- Look for "GCR AutoCount API Server"
+- Look for "GCR AutoCount API Server" (service name `GCR-AutoCount-API`)
 - Ensure startup type is "Automatic (Delayed Start)"
 - Service status should be "Running"
+- Open `http://localhost:8888/swagger` and `GET /Update/status` to confirm
+  the running version
 
 ## API Endpoints
 

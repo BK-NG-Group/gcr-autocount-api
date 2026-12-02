@@ -27,6 +27,11 @@ namespace GCR_autocount_api
         public int? updateCheckHours;
         // "owner/repo" used for update checks (default entrapnet2/gcr-autocount-api).
         public string githubRepo;
+        // AutoCount login used when the exe is started without arguments
+        // (Windows service mode always starts argument-less, so the service
+        // reads these; missing = KENNY / 1111).
+        public string apiUsername;
+        public string apiPassword;
 
         public static string DefaultGithubRepo = "entrapnet2/gcr-autocount-api";
 
