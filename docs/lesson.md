@@ -1,5 +1,11 @@
 # Lessons Learned
 
+## 2026-12-01 (service failed to start — startup blocked on internet)
+- **Symptom**: `install --delayed start` installed fine, then `The service failed to start (TimeoutException)`. Root cause: `PreloadSwaggerFiles()` ran THREE synchronous `WebClient.DownloadData` calls (no timeout!) inside `MyService.Start` — on a box with slow/no internet, OnStart hangs minutes past the SCM timeout.
+- **Fix**: fire-and-forget `Task.Run` download with a 15s per-file timeout + TLS1.2, startup never waits; `EnsureSwaggerFiles()` lazily retries (max once/min) on the next `/swagger` visit. API and `/swagger/spec` never depended on those files anyway.
+- **General rule for this codebase**: nothing in the Start path may block on the network (same reason the update check lives on a timer). SQL-login failure already doesn't fail startup — same spirit.
+- **If the service still won't start**: read the tail of `logs\app.log` next to the exe (startup logs each step), then Event Viewer → Windows Logs → Application (.NET Runtime errors), then check: port already bound by another instance, `settings.json` present (or DMF readable for auto-create), .NET 4.8 + AutoCount installed.
+
 ## 2026-12-01 (real Windows service via Topshelf)
 - **The `install` switch never worked**: the package was referenced but Program.cs treated `install` as a login username and had no host code. Wired `HostFactory.Run` (service name `GCR-AutoCount-API`, display name matches README's services.msc expectation, `StartAutomaticallyDelayed`, `RunAsLocalSystem`, `RestartService(1)` x3 crash recovery).
 - **Routing rule**: first arg is a Topshelf verb (`install/uninstall/start/stop/help`, or `-`/`/` prefixed) OR the process is non-interactive (SCM launch) → Topshelf; otherwise legacy console with positional `[username] [password]`. Both console `exe` and the service end up on the same code path with the same defaults.
