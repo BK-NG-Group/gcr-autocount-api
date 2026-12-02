@@ -38,6 +38,7 @@ namespace GCR_autocount_api
                 Utils.Log($"DMF folder: {Auth.CurrentDmfFolder}");
                 Utils.Log($"DMF files: {string.Join(", ", Auth.CurrentDmfFiles)}");
                 Utils.Log("Service started");
+                AutoUpdater.Start();
                 Utils.Log($"Running on http://{Auth.ipAddress}:{Auth.port}");
                 Utils.Log($"Swagger UI: http://{Auth.ipAddress}:{Auth.port}/swagger");
 
@@ -52,6 +53,7 @@ namespace GCR_autocount_api
 
         public bool Stop()
         {
+            AutoUpdater.Stop();
             if (nancyHost != null)
             {
                 nancyHost.Stop();

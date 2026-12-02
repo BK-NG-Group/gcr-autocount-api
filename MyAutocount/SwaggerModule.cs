@@ -807,6 +807,11 @@ namespace GCR_autocount_api
                 #region Database
                 ["/getTId"] = GetPathItem("GET", "Get Transaction ID", "Database", "Get current transaction ID from SQL log"),
                 #endregion
+
+                #region Update
+                ["/Update/status"] = GetPathItem("GET", "Get Update Status", "Update", "READ-ONLY: show the running build, the latest GitHub release tag, whether an update is available, and the auto-update schedule.\n\nAuto-update polls `releases/latest` every `updateCheckHours` (settings.json, default 6; missing `autoUpdate` flag = enabled, `\"autoUpdate\": false` opts out) and installs newer stable builds by itself: it stages the release zip under `update\\`, then a batch file waits for the server to exit, copies the new files over (never touching `settings.json` or `logs`), and relaunches. Rollback = any previous GitHub release, applied manually."),
+                ["/Update/check"] = GetPathItem("POST", "Check For Updates", "Update", "Check GitHub releases now. Check-only by default (safe: reports availability, changes nothing). Pass `\"apply\": true` in the JSON body (or `?apply=true`) to download + install immediately when a newer build exists and autoUpdate is enabled — the server restarts on the new build by itself.", true, new { apply = false }),
+                #endregion
             };
             return paths;
         }

@@ -588,6 +588,25 @@ if ($result.Status -eq "PASS") {
     Write-Host "   ${status}: paging returns $pageCount row(s)" -ForegroundColor $(if($pageOk){"Green"}else{"Red"})
 }
 
+Write-Host "`n15. Testing Update status (read-only)..." -ForegroundColor Yellow
+
+$result = Test-ApiEndpoint -Name "GET Update/status" -Method Get -Endpoint "/Update/status" -Headers $headers
+Write-Host "   $($result.Status): GET /Update/status" -ForegroundColor $(if($result.Status -eq "PASS"){"Green"}else{"Red"})
+
+if ($result.Status -eq "PASS") {
+    Test-ResponseHasField -Name "Update status has currentVersion" -Response $result.Response -FieldName "currentVersion"
+    Test-ResponseHasField -Name "Update status has enabled" -Response $result.Response -FieldName "enabled"
+}
+
+$result = Test-ApiEndpoint -Name "POST Update/check (check-only)" -Method Post -Endpoint "/Update/check" -Headers $headers -Body @{
+    apply = $false
+}
+Write-Host "   $($result.Status): POST /Update/check check-only" -ForegroundColor $(if($result.Status -eq "PASS"){"Green"}else{"Red"})
+
+if ($result.Status -eq "PASS") {
+    Test-ResponseHasField -Name "Update check has updateAvailable" -Response $result.Response -FieldName "updateAvailable"
+}
+
 # accNo is required: expect HTTP 500 with a clear message
 try {
     Invoke-RestMethod -Uri "$ServerUrl/GL/getEntries?fromDate=01-01-2026" -Method Get -Headers $headers -ContentType $jsonContentType | Out-Null

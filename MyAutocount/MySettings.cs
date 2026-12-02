@@ -20,6 +20,42 @@ namespace GCR_autocount_api
         public string saPassword;
         public string dmfFolder;
         public string dmfFile;
+        // Auto-update from GitHub releases. Missing/null = enabled (opt-out);
+        // set "autoUpdate": false to stay on the current build.
+        public bool? autoUpdate;
+        // Hours between update checks (default 6, minimum 1).
+        public int? updateCheckHours;
+        // "owner/repo" used for update checks (default entrapnet2/gcr-autocount-api).
+        public string githubRepo;
+
+        public static string DefaultGithubRepo = "entrapnet2/gcr-autocount-api";
+
+        public bool AutoUpdateEnabled()
+        {
+            return autoUpdate != false;
+        }
+
+        public int UpdateCheckHours()
+        {
+            try
+            {
+                if (updateCheckHours != null && updateCheckHours >= 1)
+                    return (int)updateCheckHours;
+            }
+            catch { }
+            return 6;
+        }
+
+        public string UpdateRepo()
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(githubRepo))
+                    return githubRepo.Trim().Trim('/');
+            }
+            catch { }
+            return DefaultGithubRepo;
+        }
 
         public static string GetDefaultDmfFolder()
         {

@@ -65,6 +65,7 @@ jobs:
           3. Swagger UI: http://localhost:8888/swagger
              - GET /companies lists available AutoCount projects (no login needed)
              - POST /login with username + password (+ optional project) returns a JWT
+          4. Auto-update: the server checks GitHub releases every 6h (settings.json: updateCheckHours) and installs newer builds by itself (set "autoUpdate": false to opt out). GET /Update/status shows the schedule and pending updates.
           Requirements: Windows, .NET Framework 4.8, AutoCount Accounting 2.2 installed.
           "@ | Set-Content -LiteralPath "$stage\README.txt"
           "${{ steps.version.outputs.number }}" | Set-Content -LiteralPath "$stage\version.txt" -NoNewline

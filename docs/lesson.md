@@ -1,5 +1,13 @@
 # Lessons Learned
 
+## 2026-12-01 (auto-update from GitHub releases)
+- **Design**: `AutoUpdater` polls `releases/latest` (tag + zip asset) on a timer (first check 5 min after start, then every `updateCheckHours`, default 6). Missing `autoUpdate` flag = enabled (opt-out via `"autoUpdate": false`); missing keys must not silently disable the feature on existing settings.json files, hence `bool?`/`int?`.
+- **Locked-exe problem**: the running exe cannot overwrite itself, so the app stages the zip under `update\new\`, then spawns `apply-update.bat` (PID + install dir as args) and exits. The batch waits on the PID via tasklist, xcopies with an `/EXCLUDE` file (`settings.json`, `\logs\`, `\update\`), relaunches the bare exe (defaults KENNY/1111 — same as a manual start; avoids writing credentials into a .bat), and logs to `update\apply.log`. Rollback = previous GitHub release.
+- **Safety rails**: version compare tolerates `v` prefix + two-part tags; unknown local version (`?`) skips; zip must contain top-level `GCR-autocount-api.exe` or the apply is refused; network/GitHub failures only set `lastError`, never throw. `POST /Update/check` is check-only unless `apply=true` (+ enabled) — e2e uses check-only so the suite can never restart its own server. Timer re-entrancy guarded by lock + `_checking`/`_applyInProgress`.
+- **Framework refs**: `System.IO.Compression.FileSystem` alone is NOT enough — `ZipArchive` needs `System.IO.Compression` too (CS0012). Both added to the csproj.
+- **e2e timing trap**: the 5-min first check WILL auto-install a pending release mid-suite if one exists — ran the suite before the timer fired (89/89). Live apply test deliberately done after, via `POST /Update/check apply=true`.
+- **Verified live**: check-only against real GitHub detected `v1.0.14` while running stamped `v1.0.13` (currentVersion comes from the assembly stamp, so unstamped `dotnet build` without tags reports `?`).
+
 ## 2026-12-01 (GET /GL/getEntries — ledger detail lines behind getMovement)
 - **No DocNo join needed**: `GLDTL.RefNo1` already stores the source document number (verified: `IV-26-06-00001`, `P/OR-26-11-001`); cheque numbers live in `RefNo2`. So the endpoint is one table (`GLDTL` + `GLMast` for `AccDesc`) — no per-SourceType joins to CB/ARInvoice/etc. via SourceKey.
 - **Totals-match guarantee by construction**: same table + same date predicate as getMovement (`TransDate >= @from AND TransDate < DATEADD(day,1,@to)`), so sums agree to the sen. Verified live: 5100-0001 full-2026 entries DR=0 CR=29331.2 vs movement DR=0 CR=29331.2. TransDate returned as `dd-MM-yyyy` string (CONVERT 105) to match API date convention.
