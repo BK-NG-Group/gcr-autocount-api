@@ -1,3 +1,4 @@
+using System;
 using Nancy;
 using Newtonsoft.Json;
 using System.Collections.Generic;
@@ -13,35 +14,84 @@ namespace GCR_autocount_api
 
         public SwaggerModule()
         {
-            Get("/swagger", _ => GetSwaggerUI());
-            Get("/swagger/spec", _ => GetSwaggerSpec());
+            Get("/swagger", _ => { EnsureSwaggerFiles(); return GetSwaggerUI(); });
+            Get("/swagger/spec", _ => { EnsureSwaggerFiles(); return GetSwaggerSpec(); });
             Get("/swagger-ui.css", _ => GetSwaggerFile("css"));
             Get("/swagger-ui-bundle.js", _ => GetSwaggerFile("bundle"));
             Get("/swagger-ui-standalone-preset.js", _ => GetSwaggerFile("preset"));
         }
 
         private static object downloadLock = new object();
+        private static bool preloadStarted = false;
+        private static DateTime lastPreloadAttempt = DateTime.MinValue;
+
+        private class TimeoutWebClient : System.Net.WebClient
+        {
+            public int TimeoutMs = 15000;
+            protected override System.Net.WebRequest GetWebRequest(System.Uri uri)
+            {
+                var req = base.GetWebRequest(uri);
+                try { req.Timeout = TimeoutMs; } catch { }
+                return req;
+            }
+        }
 
         public static void PreloadSwaggerFiles()
         {
+            // Never block service/console startup on internet access: the old
+            // synchronous download hung OnStart past the SCM timeout on boxes
+            // with slow or no internet, so the service failed to start.
             lock (downloadLock)
             {
-                if (swaggerCssBytes != null) return;
-                
-                try
+                if (preloadStarted || swaggerCssBytes != null) return;
+                preloadStarted = true;
+                lastPreloadAttempt = DateTime.Now;
+            }
+            System.Threading.Tasks.Task.Run(() => DownloadSwaggerFiles());
+        }
+
+        private static void DownloadSwaggerFiles()
+        {
+            try { System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12; } catch { }
+            try
+            {
+                using (var wc = new TimeoutWebClient())
                 {
-                    var wc = new System.Net.WebClient();
-                    swaggerCssBytes = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui.css");
-                    swaggerBundleBytes = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui-bundle.js");
-                    swaggerPresetBytes = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui-standalone-preset.js");
-                    wc.Dispose();
-                    Utils.Log("Swagger UI files downloaded successfully");
+                    byte[] css = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui.css");
+                    byte[] bundle = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui-bundle.js");
+                    byte[] preset = wc.DownloadData("https://unpkg.com/swagger-ui-dist@4.10.3/swagger-ui-standalone-preset.js");
+                    lock (downloadLock)
+                    {
+                        swaggerCssBytes = css;
+                        swaggerBundleBytes = bundle;
+                        swaggerPresetBytes = preset;
+                    }
                 }
-                catch (System.Exception ex)
+                Utils.Log("Swagger UI files downloaded successfully");
+            }
+            catch (System.Exception ex)
+            {
+                lock (downloadLock) { preloadStarted = false; }
+                Utils.Log("Swagger UI download failed (API unaffected; /swagger/spec still works, retrying on next /swagger visit): " + ex.Message);
+            }
+        }
+
+        private static void EnsureSwaggerFiles()
+        {
+            // Lazy retry: if a previous attempt failed (e.g. no internet at
+            // startup), kick off one fresh attempt per minute at most.
+            bool retry = false;
+            lock (downloadLock)
+            {
+                if (swaggerCssBytes == null && !preloadStarted
+                    && (DateTime.Now - lastPreloadAttempt).TotalMinutes >= 1)
                 {
-                    Utils.Log("Failed to download Swagger files: " + ex.Message);
+                    preloadStarted = true;
+                    lastPreloadAttempt = DateTime.Now;
+                    retry = true;
                 }
             }
+            if (retry) System.Threading.Tasks.Task.Run(() => DownloadSwaggerFiles());
         }
 
         private Response GetSwaggerFile(string type)
