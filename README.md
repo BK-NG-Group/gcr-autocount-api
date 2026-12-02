@@ -60,7 +60,7 @@ See the full implementation plan at [docs/nats-jwt-plan.md](docs/nats-jwt-plan.m
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/GCR-autocount-api.git
+git clone https://github.com/entrapnet2/gcr-autocount-api.git
 cd GCR-autocount-api
 ```
 
