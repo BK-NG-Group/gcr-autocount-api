@@ -873,6 +873,12 @@ namespace GCR_autocount_api
                 ["/TaxCode/count"] = GetPathItem("GET", "Count Tax Codes", "Tax Code", "Get total number of tax codes. Supports optional $filter for filtered counts"),
                 #endregion
 
+                #region Tax Entity
+                ["/TaxEntity/getAll"] = GetPathItem("GET", "Get all Tax Entities", "Tax Entity", "READ-ONLY e-Invoice details of customers and suppliers (AutoCount Tax Entity, from vTaxEntity): `TaxEntityID`, `Name`, `TIN`, `IdentityType`, `IdentityNo`, `Address`, `City`, `PostCode`, `StateCode`, `CountryCode`, `Phone`, `EmailAddress`, `ServiceTaxRegisterNo`, `SalesTaxRegisterNo`, `MSICCode`. A debtor's `TaxEntityID` (Debtor/getAll) points here. Supports $select, $filter (e.g. `TaxEntityID eq 12`), $top, $skip, $orderby."),
+                ["/TaxEntity/getSingle/{id}"] = GetPathItem("GET", "Get Single Tax Entity", "Tax Entity", "Retrieve one tax entity by its TaxEntityID"),
+                ["/TaxEntity/count"] = GetPathItem("GET", "Count Tax Entities", "Tax Entity", "Get total number of tax entities. Supports optional $filter for filtered counts"),
+                #endregion
+
                 #region Database
                 ["/getTId"] = GetPathItem("GET", "Get Transaction ID", "Database", "Get current transaction ID from SQL log"),
                 #endregion
@@ -1020,7 +1026,8 @@ namespace GCR_autocount_api
                 ["Journal Entry"] = new[] { "DocNo", "DocDate", "Description", "TotalDebit", "TotalCredit" },
                 ["DocNoFormat"] = new[] { "Name", "DocType", "IsDefault", "Format", "Sample", "NextNumber" },
                 ["Cash Book"] = new[] { "DocNo", "DocDate", "PayTo", "Description", "Total" },
-                ["Tax Code"] = new[] { "TaxCode", "TaxCodeDescription", "TaxRate", "TaxAccNo", "GovtTaxCode" }
+                ["Tax Code"] = new[] { "TaxCode", "TaxCodeDescription", "TaxRate", "TaxAccNo", "GovtTaxCode" },
+                ["Tax Entity"] = new[] { "TaxEntityID", "Name", "TIN", "IdentityType", "IdentityNo", "Address", "City", "PostCode", "StateCode", "CountryCode", "Phone", "EmailAddress", "ServiceTaxRegisterNo", "MSICCode" }
             };
 
             if (fields.ContainsKey(tag))
