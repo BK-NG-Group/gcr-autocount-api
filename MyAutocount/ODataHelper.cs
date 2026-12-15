@@ -97,9 +97,17 @@ namespace GCR_autocount_api
             return queryBuilder.ToString();
         }
 
+        private static string NormalizeNullComparisons(string filter)
+        {
+            filter = System.Text.RegularExpressions.Regex.Replace(filter, @"(\w+)\s+ne\s+null\b", "$1 IS NOT NULL", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            filter = System.Text.RegularExpressions.Regex.Replace(filter, @"(\w+)\s+eq\s+null\b", "$1 IS NULL", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return filter;
+        }
+
         private static string ParseFilter(string filter)
         {
             // Handle OData string functions first
+            filter = NormalizeNullComparisons(filter);
             filter = HandleODataFunctions(filter);
             
             // Simple filter parser for common operations
@@ -291,6 +299,7 @@ namespace GCR_autocount_api
 
         private static string ParseFilterForDataView(string filter)
         {
+            filter = NormalizeNullComparisons(filter);
             filter = filter.Replace(" eq ", " = ");
             filter = filter.Replace(" ne ", " <> ");
             filter = filter.Replace(" gt ", " > ");

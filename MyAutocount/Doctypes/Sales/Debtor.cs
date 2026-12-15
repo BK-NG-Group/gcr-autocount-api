@@ -21,7 +21,7 @@ namespace GCR_autocount_api.Doctypes.Sales
         AutoCount.Data.DBSetting dbSetting;
         AutoCount.Authentication.UserSession userSession;
 
-        private string SelectWithActive => "v.*, d.IsActive";
+        private string SelectWithActive => "v.*, d.IsActive, d.TaxEntityID";
 
         private string FromWithActive
         {
