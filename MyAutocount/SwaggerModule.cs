@@ -873,6 +873,17 @@ namespace GCR_autocount_api
                 ["/TaxCode/count"] = GetPathItem("GET", "Count Tax Codes", "Tax Code", "Get total number of tax codes. Supports optional $filter for filtered counts"),
                 #endregion
 
+                #region A/R Credit Note
+                ["/ARCreditNote/add"] = GetPathItem("POST", "Add A/R Credit Note with Knock-Off", "ARAP", "Post an A/R credit note (Accounts Receivable > Credit Note) that knocks off the invoice it reduces. Returns JSON {success, docNo, message}.\n\n**Checked first, nothing saved unless all pass:** `debtorCode`, `date` (dd-MM-yyyy), at least one line, each line `accNo` and `amount` above zero.\n\n**docNo is optional**: omit to let AutoCount number it; `docNoFormatName` picks a numbering format.\n\n**Per line:** `accNo`, `description`, `amount` (before tax), `taxCode` (null or \"\" = no tax; set explicitly because the account's default may fill in), `projNo`/`deptNo`.\n\n**knockOff**: `[{docType: \"RI\" (invoice) or \"RD\" (debit note), docNo, amount}]`, as for Receipt/add.", true, new {
+                    debtorCode = "300-X999", date = "15-12-2026", description = "Credit note: fee reduced", note = "",
+                    detailList = new[] { new { accNo = "500-0000", description = "Fee reduced", amount = 100.00, taxCode = "SV-8" } },
+                    knockOff = new[] { new { docType = "RI", docNo = "IV-000001", amount = 108.00 } }
+                }),
+                ["/ARCreditNote/getAll"] = GetPathItem("GET", "Get all A/R Credit Notes", "ARAP", "Read-only list from ARCN; supports $select, $filter, $top, $skip, $orderby"),
+                ["/ARCreditNote/getSingle"] = GetPathItem("GET", "Get Single A/R Credit Note", "ARAP", "Read one credit note: ?docNo= (numbers may contain /)"),
+                ["/ARCreditNote/count"] = GetPathItem("GET", "Count A/R Credit Notes", "ARAP", "Get total number of A/R credit notes. Supports optional $filter"),
+                #endregion
+
                 #region Tax Entity
                 ["/TaxEntity/getAll"] = GetPathItem("GET", "Get all Tax Entities", "Tax Entity", "READ-ONLY e-Invoice details of customers and suppliers (AutoCount Tax Entity, from vTaxEntity): `TaxEntityID`, `Name`, `TIN`, `IdentityType`, `IdentityNo`, `Address`, `City`, `PostCode`, `StateCode`, `CountryCode`, `Phone`, `EmailAddress`, `ServiceTaxRegisterNo`, `SalesTaxRegisterNo`, `MSICCode`. A debtor's `TaxEntityID` (Debtor/getAll) points here. Supports $select, $filter (e.g. `TaxEntityID eq 12`), $top, $skip, $orderby."),
                 ["/TaxEntity/getSingle/{id}"] = GetPathItem("GET", "Get Single Tax Entity", "Tax Entity", "Retrieve one tax entity by its TaxEntityID"),
