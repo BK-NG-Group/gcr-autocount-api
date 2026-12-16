@@ -486,6 +486,12 @@ namespace GCR_autocount_api
                 ["/Account/getAll"] = GetPathItem("GET", "Get Chart of Accounts", "Master Data", "Retrieve GL chart of accounts with AccType (CA/FA/CL/LL/CP/RE/SL/SA/OI/CO/EP/AP/TX).\n\n**OData Parameters:**\n- $top: Max records (default: 5, max: 1000)\n- $filter: Filter expression (e.g., AccType eq 'EP')\n- $orderby: Sort field"),
                 ["/Account/count"] = GetPathItem("GET", "Count GL Accounts", "Master Data", "Get total number of GL accounts. Supports optional $filter for filtered counts (e.g., AccType eq 'EP' for expenses)"),
                 ["/Account/getSingle/{accNo}"] = GetPathItem("GET", "Get Single GL Account", "Master Data", "Retrieve a single GL account"),
+                ["/Account/add"] = GetPathItem("POST", "Add GL Account", "Master Data", "Create a new ordinary GL account. An existing accNo (account, debtor or creditor) is refused with 409 - add never overwrites; other refusals answer 400 with {success:false, message}. Nothing is saved unless every check passes.\n\n`accNo` (max 12) and `description` are required. Optional `parentAccNo`: an existing account the new one sits under - the new account takes its AccType. Without a parent, `accType` is required (e.g. EP, CA). Optional `desc2`. Special accounts (bank, cash, control) are not created here. Answer: {success, accNo, message}.", true, new {
+                    accNo = "9000-A099",
+                    description = "Sample Expense 99",
+                    parentAccNo = "9000-0000",
+                    desc2 = ""
+                }),
                 #endregion
 
                 #region Sales
