@@ -219,15 +219,40 @@ namespace GCR_autocount_api.Doctypes.Sales
                 try
                 {
                     string debtorCode = data.debtorCode;
+                    if (string.IsNullOrWhiteSpace(debtorCode) || data.companyName == null ||
+                        string.IsNullOrWhiteSpace((string)data.companyName))
+                        throw new Exception("debtorCode and companyName are required. Nothing was saved.");
+
+                    // never overwrite: a code already used (as a debtor or any account) is refused
+                    System.Data.DataTable existing = userSession.DBSetting.GetDataTable(
+                        "SELECT AccNo FROM GLMast WHERE AccNo = @code UNION SELECT AccNo FROM Debtor WHERE AccNo = @code",
+                        false, new object[] { new SqlParameter("code", debtorCode) });
+                    if (existing.Rows.Count > 0)
+                        throw new Exception($"Debtor {debtorCode} already exists. Nothing was saved.");
+
+                    // the control account the new debtor sits under, e.g. "302-0000" (Firm App, Dec 2026);
+                    // omitted = "2200-0000" as before
+                    string controlAccount = data.controlAccount == null ? "" : ((string)data.controlAccount).Trim();
+                    if (controlAccount.Length == 0)
+                        controlAccount = "2200-0000";
+                    System.Data.DataTable control = userSession.DBSetting.GetDataTable(
+                        "SELECT AccNo FROM GLMast WHERE AccNo = @acc", false,
+                        new object[] { new SqlParameter("acc", controlAccount) });
+                    if (control.Rows.Count == 0)
+                        throw new Exception($"Control account {controlAccount} is not in this book. Nothing was saved.");
 
                     AutoCount.ARAP.Debtor.DebtorDataAccess cmd =
                         AutoCount.ARAP.Debtor.DebtorDataAccess.Create(userSession, userSession.DBSetting);
                     AutoCount.ARAP.Debtor.DebtorEntity debtorEntity = cmd.NewDebtor();
 
-                    debtorEntity.ControlAccount = "2200-0000";
+                    debtorEntity.ControlAccount = controlAccount;
 
                     debtorEntity.AccNo = debtorCode;
                     debtorEntity.CompanyName = data.companyName;
+                    if (data.registerNo != null)
+                        debtorEntity.RegisterNo = data.registerNo;      // business registration no.
+                    if (data.postCode != null)
+                        debtorEntity.PostCode = data.postCode;
 
                     debtorEntity.Address1 = data.billingAddress1;
                     debtorEntity.Address2 = data.billingAddress2;
