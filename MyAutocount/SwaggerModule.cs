@@ -222,8 +222,11 @@ namespace GCR_autocount_api
 
                 ["/Debtor/getAll"] = GetPathItem("GET", "Get all Debtors", "Master Data", "Retrieve all debtor records. Includes IsActive field ('T' = active, 'F' = inactive)"),                ["/Debtor/count"] = GetPathItem("GET", "Count Debtors", "Master Data", "Get total number of debtor records. Supports optional $filter for filtered counts (IsActive field available for filtering)"),
                 ["/Debtor/getSingle/{debtorCode}"] = GetPathItem("GET", "Get Single Debtor", "Master Data", "Retrieve a single debtor. Includes IsActive field ('T' = active, 'F' = inactive)"),
-                ["/Debtor/add"] = GetPathItem("POST", "Add Debtor", "Master Data", "Create a new debtor\n\n**Note**: debtorCode must follow existing format (e.g., 2200-T001). Parent GL account 2200-0000 must exist.", true, new {
-                    debtorCode = "2200-T001",
+                ["/Debtor/add"] = GetPathItem("POST", "Add Debtor", "Master Data", "Create a new debtor. An existing debtorCode is refused (nothing saved) - add never overwrites.\n\n**Note**: debtorCode must follow existing format (e.g., 2200-T001, max 20 chars). Optional `controlAccount`: the A/R control account the debtor sits under - must exist in GLMast with AccType CA and SpecialAccType SDC (or be a root CA account); omitted = \"2200-0000\". Optional `registerNo` (business reg no.) and `postCode` (billing postcode). Read back via DebtorParentAccNo / DebtorRegisterNo / DebtorPostCode.", true, new {
+                    debtorCode = "2200-T099",
+                    controlAccount = "2200-T001",
+                    registerNo = "201801044869",
+                    postCode = "50000",
                     companyName = "Customer ABC Sdn Bhd",
                     billingAddress1 = "123 Jalan Ampang",
                     billingAddress2 = "Kuala Lumpur",
@@ -245,7 +248,7 @@ namespace GCR_autocount_api
                     creditLimit = 50000,
                     overdueLimit = 5000
                 }),
-                ["/Debtor/edit"] = GetPathItem("PUT", "Edit Debtor", "Master Data", "Update an existing debtor", true, new {
+                ["/Debtor/edit"] = GetPathItem("PUT", "Edit Debtor", "Master Data", "Update an existing debtor. Optional controlAccount/registerNo/postCode accepted; control account is preserved when omitted.", true, new {
                     debtorCode = "2200-T001",
                     companyName = "Customer ABC Updated Sdn Bhd",
                     billingAddress1 = "123 Jalan Ampang",
@@ -414,7 +417,7 @@ namespace GCR_autocount_api
                 ["/StockItem/getAll"] = GetPathItem("GET", "Get all Stock Items", "Master Data", "Retrieve all stock item records.\n\n**OData Parameters:**\n- $top: Max records (default: 5, max: 1000)\n- $filter: Filter expression (e.g., ItemGroup eq '01')\n- $orderby: Sort field (e.g., ItemCode desc)\n- $expand: Expand related entities (e.g., uoms) - includes UOMs array with UOM, Rate, Cost, Price for each item"),
                 ["/StockItem/count"] = GetPathItem("GET", "Count Stock Items", "Master Data", "Get total number of stock item records. Supports optional $filter for filtered counts (e.g., $filter=ItemGroup eq '01')"),
                 ["/StockItem/getSingle/{itemCode}"] = GetPathItem("GET", "Get Single Stock Item", "Master Data", "Retrieve a single stock item.\n\n**OData Parameters:**\n- $expand: Expand related entities (e.g., uoms) - includes UOMs array with UOM, Rate, Cost, Price"),
-                ["/StockItem/add"] = GetPathItem("POST", "Add Stock Item", "Master Data", "Create a new stock item", true, new {
+                ["/StockItem/add"] = GetPathItem("POST", "Add Stock Item", "Master Data", "Create a new stock item. An existing itemCode is refused (HTTP 409, nothing saved) - add never overwrites. Optional service-item fields: `stockControl` \"F\"/false = service item (no stock kept), `taxCode` (\"\" = none), `classification` (e-Invoice, e.g. \"022\"). Omitted = AutoCount defaults.", true, new {
                     itemCode = "FG-001",
                     description = "Finished Good Item 1",
                     uom = "UNIT",
@@ -423,9 +426,12 @@ namespace GCR_autocount_api
                     costingMethod = "0",
                     itemGroup = "01",
                     leadTime = "0",
-                    dutyRate = "0"
+                    dutyRate = "0",
+                    stockControl = "F",
+                    taxCode = "SV-8",
+                    classification = "022"
                 }),
-                ["/StockItem/edit"] = GetPathItem("PUT", "Edit Stock Item", "Master Data", "Update an existing stock item", true, new {
+                ["/StockItem/edit"] = GetPathItem("PUT", "Edit Stock Item", "Master Data", "Update an existing stock item. Note: stockControl/taxCode/classification are add-only and are ignored here (existing values preserved).", true, new {
                     itemCode = "FG-001",
                     description = "Finished Good Item 1 Updated",
                     uom = "UNIT",
@@ -871,6 +877,20 @@ namespace GCR_autocount_api
                 ["/TaxCode/getAll"] = GetPathItem("GET", "Get all Tax Codes", "Tax Code", "List sales/purchase tax codes in THIS book (SST/GST). Key fields: `TaxCode` (e.g. SV-8, 0% codes like NS/OS/ES where present), `TaxCodeDescription`, `TaxRate`. Books differ — if no 0% code exists, use omitted/null `taxCode` (NULL) for no-tax Cash Book lines."),
                 ["/TaxCode/getSingle/{code}"] = GetPathItem("GET", "Get Single Tax Code", "Tax Code", "Retrieve a single tax code by code (e.g. SV-8)"),
                 ["/TaxCode/count"] = GetPathItem("GET", "Count Tax Codes", "Tax Code", "Get total number of tax codes. Supports optional $filter for filtered counts"),
+                #endregion
+
+                #region A/R Credit Note
+                ["/ARCreditNote/add"] = GetPathItem("POST", "Add A/R Credit Note with Knock-Off", "ARAP", "Post an A/R credit note (Accounts Receivable > Credit Note) that knocks off the invoice it reduces. Returns JSON {success, docNo, message}.\n\n**Checked first, nothing saved unless all pass:** `debtorCode`, `date` (dd-MM-yyyy), at least one line, each line `accNo` and `amount` above zero.\n\n**docNo is optional**: omit to let AutoCount number it; `docNoFormatName` picks a numbering format.\n\n**Per line:** `accNo`, `description`, `amount` (before tax), `taxCode` (null or \"\" = no tax; set explicitly because the account's default may fill in), `projNo`/`deptNo`.\n\n**knockOff**: `[{docType: \"RI\" (invoice) or \"RD\" (debit note), docNo, amount}]`, as for Receipt/add.", true, new {
+                    debtorCode = "300-X999", date = "15-12-2026", description = "Credit note: fee reduced", note = "",
+                    detailList = new[] { new { accNo = "500-0000", description = "Fee reduced", amount = 100.00, taxCode = "SV-8" } },
+                    knockOff = new[] { new { docType = "RI", docNo = "IV-000001", amount = 108.00 } }
+                }),
+                ["/ARCreditNote/getAll"] = GetPathItem("GET", "Get all A/R Credit Notes", "ARAP", "Read-only list from ARCN; supports $select, $filter, $top, $skip, $orderby"),
+                ["/ARCreditNote/getSingle"] = GetPathItem("GET", "Get Single A/R Credit Note", "ARAP", "Read one credit note: ?docNo= (numbers may contain /)"),
+                ["/ARCreditNote/count"] = GetPathItem("GET", "Count A/R Credit Notes", "ARAP", "Get total number of A/R credit notes. Supports optional $filter"),
+                ["/ARCreditNote/getDetail"] = GetPathItem("GET", "Get A/R Credit Note Details", "ARAP", "GL detail lines: ?docNo= (numbers may contain /)"),
+                ["/ARCreditNote/getKnockOff"] = GetPathItem("GET", "Get A/R Credit Note Knock-Off", "ARAP", "Invoice/debit note this credit note was knocked off against: ?docNo="),
+                ["/ARCreditNote/delete/{docNo}"] = GetPathItem("DELETE", "Delete A/R Credit Note", "ARAP", "Delete a credit note (knock-off released). Returns JSON. For `/`-numbered docs use `DELETE /ARCreditNote/delete?docNo=...`"),
                 #endregion
 
                 #region Tax Entity

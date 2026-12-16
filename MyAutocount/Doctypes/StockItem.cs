@@ -86,16 +86,28 @@ namespace GCR_autocount_api.Doctypes
                 string dutyRate = jsonData.dutyRate;
                 string taxType = jsonData.taxType;
                 string purchaseTaxType = jsonData.purchaseTaxType;
+                // Optional (Firm App, Dec 2026): service items such as fees. Omitted = AutoCount's defaults, as before.
+                string stockControl = jsonData.stockControl == null ? null : jsonData.stockControl.ToString();
+                string taxCode = jsonData.taxCode == null ? null : jsonData.taxCode.ToString();
+                string classification = jsonData.classification == null ? null : jsonData.classification.ToString();
 
                 try
                 {
                     Response response = Add(itemCode, description, uom, unitCost, price, costingMethod, itemGroup,
-                        leadTime, dutyRate, taxType, purchaseTaxType);
+                        leadTime, dutyRate, taxType, purchaseTaxType, stockControl, taxCode, classification);
                     return response;
                 }
                 catch (Exception ex)
                 {
                     Log(ex.ToString());
+                    if (ex.Message != null && ex.Message.Contains("Nothing was saved."))
+                    {
+                        var refused = (Response)Response.AsJson(new { success = false, message = ex.Message });
+                        refused.StatusCode = ex.Message.Contains("already exists")
+                            ? HttpStatusCode.Conflict
+                            : HttpStatusCode.BadRequest;
+                        return refused;
+                    }
                     Response response = ex.Message;
                     response.StatusCode = HttpStatusCode.InternalServerError;
                     return response;
@@ -279,10 +291,19 @@ namespace GCR_autocount_api.Doctypes
 
         private string Add(string itemCode, string description, string uom, string unitCost, string price, 
             string costingMethod, string itemGroup, string leadTime, string dutyRate, string taxType, 
-            string purchaseTaxType)
+            string purchaseTaxType, string stockControl = null, string taxCode = null, string classification = null)
         {
+            if (itemCode != null) itemCode = itemCode.Trim();
+            if (string.IsNullOrWhiteSpace(itemCode) || string.IsNullOrWhiteSpace(description))
+                throw new Exception("itemCode and description are required. Nothing was saved.");
             if (Auth.Login(userSession))
             {
+                // never overwrite: an existing item code is refused
+                DataTable existing = userSession.DBSetting.GetDataTable(
+                    "SELECT ItemCode FROM Item WHERE ItemCode = @itemCode", false,
+                    new object[] { new SqlParameter("itemCode", itemCode) });
+                if (existing.Rows.Count > 0)
+                    throw new Exception($"Item {itemCode} already exists. Nothing was saved.");
                 bool recalculate = false;
                 Utils.Log("Creating ItemDataAccess cmd...");
                 AutoCount.Stock.Item.ItemDataAccess cmd =
@@ -338,6 +359,15 @@ namespace GCR_autocount_api.Doctypes
 
                 itemEntity.ItemGroup = itemGroup;
                 itemEntity.LeadTime = leadTime;
+                // "F"/"false" = a service item (no stock kept), e.g. a fee
+                if (!string.IsNullOrEmpty(stockControl))
+                    itemEntity.StockControl = !(stockControl.Trim().ToUpper() == "F" || stockControl.Trim().ToLower() == "false");
+                // the SST code AutoCount fills in on a sales line ("" = none)
+                if (taxCode != null)
+                    itemEntity.TaxCode = taxCode.Trim().Length == 0 ? null : taxCode.Trim();
+                // e-Invoice classification, e.g. "022" (Others)
+                if (!string.IsNullOrWhiteSpace(classification))
+                    itemEntity.Classification = classification.Trim();
                 //itemEntity.TaxType = taxType;
                 //itemEntity.PurchaseTaxType = purchaseTaxType;
 

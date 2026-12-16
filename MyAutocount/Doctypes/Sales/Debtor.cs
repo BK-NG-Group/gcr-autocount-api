@@ -219,15 +219,43 @@ namespace GCR_autocount_api.Doctypes.Sales
                 try
                 {
                     string debtorCode = data.debtorCode;
+                    if (debtorCode != null) debtorCode = debtorCode.Trim();
+                    if (string.IsNullOrWhiteSpace(debtorCode) || data.companyName == null ||
+                        string.IsNullOrWhiteSpace((string)data.companyName))
+                        throw new Exception("debtorCode and companyName are required. Nothing was saved.");
+                    if (debtorCode.Length > 20)
+                        throw new Exception("debtorCode is too long (max 20 characters). Nothing was saved.");
+
+                    // never overwrite: a code already used (as a debtor or any account) is refused
+                    System.Data.DataTable existing = userSession.DBSetting.GetDataTable(
+                        "SELECT AccNo FROM GLMast WHERE AccNo = @code UNION SELECT AccNo FROM Debtor WHERE AccNo = @code",
+                        false, new object[] { new SqlParameter("code", debtorCode) });
+                    if (existing.Rows.Count > 0)
+                        throw new Exception($"Debtor {debtorCode} already exists. Nothing was saved.");
+
+                    // the control account the new debtor sits under, e.g. "302-0000" (Firm App, Dec 2026);
+                    // omitted = "2200-0000" as before
+                    string controlAccount = data.controlAccount == null ? "" : ((string)data.controlAccount).Trim();
+                    if (controlAccount.Length == 0)
+                        controlAccount = "2200-0000";
+                    System.Data.DataTable control = userSession.DBSetting.GetDataTable(
+                        "SELECT AccNo FROM GLMast WHERE AccNo = @acc AND AccType = 'CA' AND (SpecialAccType = 'SDC' OR SpecialAccType IS NULL)", false,
+                        new object[] { new SqlParameter("acc", controlAccount) });
+                    if (control.Rows.Count == 0)
+                        throw new Exception($"Control account {controlAccount} is not an A/R control account in this book (must exist, AccType CA, SpecialAccType SDC or root). Nothing was saved.");
 
                     AutoCount.ARAP.Debtor.DebtorDataAccess cmd =
                         AutoCount.ARAP.Debtor.DebtorDataAccess.Create(userSession, userSession.DBSetting);
                     AutoCount.ARAP.Debtor.DebtorEntity debtorEntity = cmd.NewDebtor();
 
-                    debtorEntity.ControlAccount = "2200-0000";
+                    debtorEntity.ControlAccount = controlAccount;
 
                     debtorEntity.AccNo = debtorCode;
                     debtorEntity.CompanyName = data.companyName;
+                    if (data.registerNo != null)
+                        debtorEntity.RegisterNo = data.registerNo;      // business registration no.
+                    if (data.postCode != null)
+                        debtorEntity.PostCode = data.postCode;
 
                     debtorEntity.Address1 = data.billingAddress1;
                     debtorEntity.Address2 = data.billingAddress2;
@@ -285,7 +313,22 @@ namespace GCR_autocount_api.Doctypes.Sales
                     AutoCount.ARAP.Debtor.DebtorDataAccess.Create(userSession, userSession.DBSetting);
                 AutoCount.ARAP.Debtor.DebtorEntity debtorEntity = cmd.GetDebtor(debtorCode);
 
-                debtorEntity.ControlAccount = "2200-0000";
+                // control account: preserve the debtor's existing one unless a new valid one is supplied
+                // (previously hardcoded "2200-0000" here, silently re-parenting every edited debtor)
+                if (data.controlAccount != null && !string.IsNullOrWhiteSpace(data.controlAccount.ToString()))
+                {
+                    string controlAccount = data.controlAccount.ToString().Trim();
+                    System.Data.DataTable control = userSession.DBSetting.GetDataTable(
+                        "SELECT AccNo FROM GLMast WHERE AccNo = @acc AND AccType = 'CA' AND (SpecialAccType = 'SDC' OR SpecialAccType IS NULL)", false,
+                        new object[] { new SqlParameter("acc", controlAccount) });
+                    if (control.Rows.Count == 0)
+                        throw new Exception($"Control account {controlAccount} is not an A/R control account in this book (must exist, AccType CA, SpecialAccType SDC or root). Nothing was saved.");
+                    debtorEntity.ControlAccount = controlAccount;
+                }
+                if (data.registerNo != null)
+                    debtorEntity.RegisterNo = data.registerNo;
+                if (data.postCode != null)
+                    debtorEntity.PostCode = data.postCode;
 
                 debtorEntity.CompanyName = data.companyName;
 
